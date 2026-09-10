@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -196,6 +197,70 @@ func TestParseTags(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDoctorRejectsUnknownFlags(t *testing.T) {
+	bin := buildTestBinary(t)
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantExit   int
+		wantStderr string
+	}{
+		{
+			name:       "unknown flag is rejected",
+			args:       []string{"doctor", "--totally-bogus-flag"},
+			wantExit:   2,
+			wantStderr: "flag provided but not defined: -totally-bogus-flag",
+		},
+		{
+			name:       "misspelled --fix is rejected",
+			args:       []string{"doctor", "--fixx"},
+			wantExit:   2,
+			wantStderr: "flag provided but not defined: -fixx",
+		},
+		{
+			name:       "skip-confirm without fix still errors with exit 1",
+			args:       []string{"doctor", "--skip-confirm"},
+			wantExit:   1,
+			wantStderr: "Error: --skip-confirm has no effect without --fix",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exec.Command(bin, tt.args...)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+
+			exitCode := 0
+			if exitErr, ok := err.(*exec.ExitError); ok {
+				exitCode = exitErr.ExitCode()
+			} else if err != nil {
+				t.Fatalf("failed to run binary: %v", err)
+			}
+
+			if exitCode != tt.wantExit {
+				t.Errorf("exit code = %d, want %d (stderr: %s)", exitCode, tt.wantExit, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want to contain %q", stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}
+
+func buildTestBinary(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	bin := dir + "/act_test_bin"
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("failed to build test binary: %v\n%s", err, out)
+	}
+	return bin
 }
 
 func captureStderr(f func()) string {
