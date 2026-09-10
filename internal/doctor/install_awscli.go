@@ -16,14 +16,19 @@ func describeAWSCLIInstall() string {
 	case "darwin":
 		return "Download the official AWS CLI v2 .pkg installer from " +
 			"awscli.amazonaws.com and install it with 'sudo installer' " +
-			"(requires sudo password)"
+			"(requires sudo password) (no integrity verification is " +
+			"available for this download — AWS does not publish a " +
+			"signature or checksum for the macOS .pkg installer)"
 	case "linux":
 		return "Download the official AWS CLI v2 install bundle from " +
-			"awscli.amazonaws.com, unzip it, and run its bundled " +
-			"'./aws/install' script (requires sudo)"
+			"awscli.amazonaws.com, verify its GPG signature, unzip it, " +
+			"and run its bundled './aws/install' script (requires sudo)"
 	case "windows":
 		return "Download the official AWS CLI v2 MSI installer from " +
-			"awscli.amazonaws.com and run it silently via msiexec"
+			"awscli.amazonaws.com and run it silently via msiexec (no " +
+			"integrity verification is available for this download — " +
+			"AWS does not publish a signature or checksum for the " +
+			"Windows .msi installer)"
 	default:
 		return fmt.Sprintf("no automated installer available for GOOS=%s", runtime.GOOS)
 	}
@@ -44,7 +49,7 @@ func installAWSCLI(w io.Writer) error {
 
 func installAWSCLIDarwin(w io.Writer) error {
 	const url = "https://awscli.amazonaws.com/AWSCLIV2.pkg"
-	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 installer", url, "awscliv2-*.pkg", nil, func(artifactPath string) *exec.Cmd {
+	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 installer", url, "awscliv2-*.pkg", nil, nil, func(artifactPath string) *exec.Cmd {
 		return exec.Command("sudo", "installer", "-pkg", artifactPath, "-target", "/")
 	})
 	if err != nil {
@@ -68,7 +73,11 @@ func installAWSCLILinux(w io.Writer) error {
 		return filepath.Join(destDir, "aws", "install"), nil
 	}
 
-	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 install bundle", url, "awscli-exe-linux-*.zip", extract, func(artifactPath string) *exec.Cmd {
+	verify := func(artifactPath string) error {
+		return fetchAndVerifyGPGSignature(w, artifactPath, url+".sig", awsCLILinuxSigningKey)
+	}
+
+	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 install bundle", url, "awscli-exe-linux-*.zip", verify, extract, func(artifactPath string) *exec.Cmd {
 		return exec.Command("sudo", artifactPath)
 	})
 	if err != nil {
@@ -80,7 +89,7 @@ func installAWSCLILinux(w io.Writer) error {
 
 func installAWSCLIWindows(w io.Writer) error {
 	const url = "https://awscli.amazonaws.com/AWSCLIV2.msi"
-	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 MSI installer", url, "awscliv2-*.msi", nil, func(artifactPath string) *exec.Cmd {
+	err := runDownloadAndInstall(w, "Downloading AWS CLI v2 MSI installer", url, "awscliv2-*.msi", nil, nil, func(artifactPath string) *exec.Cmd {
 		return exec.Command("msiexec.exe", "/i", artifactPath, "/qn")
 	})
 	if err != nil {
@@ -91,22 +100,34 @@ func installAWSCLIWindows(w io.Writer) error {
 }
 
 // runDownloadAndInstall downloads url to a temp file (named per pattern, see
-// downloadToTempFile), optionally extracts it (when extract is non-nil)
-// into a fresh temp directory, then runs the *exec.Cmd built by buildCmd
-// against the resulting artifact path, streaming its output to w. It
-// returns an error if any stage fails. The downloaded file and any
-// extraction temp dir are always cleaned up before returning.
+// downloadToTempFile), optionally verifies it (when verify is non-nil),
+// optionally extracts it (when extract is non-nil) into a fresh temp
+// directory, then runs the *exec.Cmd built by buildCmd against the
+// resulting artifact path, streaming its output to w. It returns an error
+// if any stage fails. The downloaded file and any extraction temp dir are
+// always cleaned up before returning.
 //
 // downloadMsg is printed verbatim followed by " from <url>...\n" (e.g.
 // "Downloading AWS CLI v2 installer" becomes "Downloading AWS CLI v2
 // installer from <url>...\n"), matching each caller's original wording.
-func runDownloadAndInstall(w io.Writer, downloadMsg, url, tempPattern string, extract func(archivePath, destDir string) (artifactPath string, err error), buildCmd func(artifactPath string) *exec.Cmd) error {
+//
+// verify, when non-nil, is called with the path to the freshly downloaded
+// (not yet extracted) file immediately after the download succeeds and
+// before any extraction or install step. If verify returns an error,
+// runDownloadAndInstall aborts without extracting or running buildCmd.
+func runDownloadAndInstall(w io.Writer, downloadMsg, url, tempPattern string, verify func(artifactPath string) error, extract func(archivePath, destDir string) (artifactPath string, err error), buildCmd func(artifactPath string) *exec.Cmd) error {
 	fmt.Fprintf(w, "%s from %s...\n", downloadMsg, url)
 	downloaded, err := downloadToTempFile(url, tempPattern)
 	if err != nil {
 		return fmt.Errorf("download failed: %w", err)
 	}
 	defer os.Remove(downloaded)
+
+	if verify != nil {
+		if err := verify(downloaded); err != nil {
+			return fmt.Errorf("signature verification failed, refusing to install: %w", err)
+		}
+	}
 
 	artifactPath := downloaded
 	if extract != nil {

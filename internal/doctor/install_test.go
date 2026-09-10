@@ -34,11 +34,46 @@ func TestRunDownloadAndInstall(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, func(artifactPath string) *exec.Cmd {
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, nil, func(artifactPath string) *exec.Cmd {
 			return noopCmd()
 		})
 		if err != nil {
 			t.Fatalf("expected no error, got: %v", err)
+		}
+	})
+
+	t.Run("verify failure aborts before extract and buildCmd", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("payload"))
+		}))
+		defer srv.Close()
+
+		var extractCalled, buildCmdCalled bool
+		extract := func(archivePath, destDir string) (string, error) {
+			extractCalled = true
+			return "", nil
+		}
+		buildCmd := func(artifactPath string) *exec.Cmd {
+			buildCmdCalled = true
+			return noopCmd()
+		}
+		verify := func(artifactPath string) error {
+			return errors.New("bad signature")
+		}
+
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", verify, extract, buildCmd)
+		if err == nil {
+			t.Fatal("expected an error, got nil")
+		}
+		if !strings.Contains(err.Error(), "signature verification failed") {
+			t.Fatalf("expected error to contain %q, got: %v", "signature verification failed", err)
+		}
+		if extractCalled {
+			t.Error("expected extract not to be called when verify fails")
+		}
+		if buildCmdCalled {
+			t.Error("expected buildCmd not to be called when verify fails")
 		}
 	})
 
@@ -61,7 +96,7 @@ func TestRunDownloadAndInstall(t *testing.T) {
 			return filepath.Join(destDir, wantArtifact), nil
 		}
 
-		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", extract, func(artifactPath string) *exec.Cmd {
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, extract, func(artifactPath string) *exec.Cmd {
 			artifactSeenByBuildCmd = artifactPath
 			return noopCmd()
 		})
@@ -93,7 +128,7 @@ func TestRunDownloadAndInstall(t *testing.T) {
 			return noopCmd()
 		}
 
-		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", extract, buildCmd)
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, extract, buildCmd)
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
@@ -124,7 +159,7 @@ func TestRunDownloadAndInstall(t *testing.T) {
 			return noopCmd()
 		}
 
-		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", extract, buildCmd)
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, extract, buildCmd)
 		if err == nil {
 			t.Fatal("expected an error, got nil")
 		}
@@ -143,7 +178,7 @@ func TestRunDownloadAndInstall(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, func(artifactPath string) *exec.Cmd {
+		err := runDownloadAndInstall(&bytes.Buffer{}, "Downloading", srv.URL, "install-test-*.bin", nil, nil, func(artifactPath string) *exec.Cmd {
 			return failingCmd()
 		})
 		if err == nil {

@@ -13,15 +13,21 @@ func describeSSMPluginInstall() string {
 	case "darwin":
 		return "Download the official Session Manager plugin bundle for " +
 			"macOS from session-manager-downloads.s3.amazonaws.com and " +
-			"install it with 'sudo ./install' (requires sudo password)"
+			"install it with 'sudo ./install' (requires sudo password) " +
+			"(no integrity verification is available for this download " +
+			"— AWS does not publish a signature or checksum for the " +
+			"macOS bundle .zip)"
 	case "linux":
 		return "Download the official Session Manager plugin package for " +
-			"Linux from session-manager-downloads.s3.amazonaws.com and " +
-			"install it with 'sudo dpkg -i' or 'sudo rpm -i' (requires sudo)"
+			"Linux from session-manager-downloads.s3.amazonaws.com, " +
+			"verify its GPG signature, and install it with 'sudo dpkg " +
+			"-i' or 'sudo rpm -i' (requires sudo)"
 	case "windows":
 		return "Download the official Session Manager plugin installer " +
 			"from session-manager-downloads.s3.amazonaws.com and run it " +
-			"silently"
+			"silently (no integrity verification is available for this " +
+			"download — AWS does not publish a signature or checksum " +
+			"for the Windows .exe installer)"
 	default:
 		return fmt.Sprintf("no automated installer available for GOOS=%s", runtime.GOOS)
 	}
@@ -51,7 +57,7 @@ func installSSMPluginDarwin(w io.Writer) error {
 		return filepath.Join(destDir, "sessionmanager-bundle", "install"), nil
 	}
 
-	err := runDownloadAndInstall(w, "Downloading Session Manager plugin bundle", url, "sessionmanager-bundle-*.zip", extract, func(artifactPath string) *exec.Cmd {
+	err := runDownloadAndInstall(w, "Downloading Session Manager plugin bundle", url, "sessionmanager-bundle-*.zip", nil, extract, func(artifactPath string) *exec.Cmd {
 		return exec.Command("sudo", artifactPath, "-i", "/usr/local/sessionmanagerplugin", "-b", "/usr/local/bin/session-manager-plugin")
 	})
 	if err != nil {
@@ -87,7 +93,11 @@ func installSSMPluginLinux(w io.Writer) error {
 		return exec.Command("sudo", "dpkg", "-i", artifactPath)
 	}
 
-	err := runDownloadAndInstall(w, "Downloading Session Manager plugin package", url, pattern, nil, buildCmd)
+	verify := func(artifactPath string) error {
+		return fetchAndVerifyGPGSignature(w, artifactPath, url+".sig", ssmPluginLinuxSigningKey)
+	}
+
+	err := runDownloadAndInstall(w, "Downloading Session Manager plugin package", url, pattern, verify, nil, buildCmd)
 	if err != nil {
 		return err
 	}
@@ -97,7 +107,7 @@ func installSSMPluginLinux(w io.Writer) error {
 
 func installSSMPluginWindows(w io.Writer) error {
 	const url = "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/windows/SessionManagerPluginSetup.exe"
-	err := runDownloadAndInstall(w, "Downloading Session Manager plugin installer", url, "SessionManagerPluginSetup-*.exe", nil, func(artifactPath string) *exec.Cmd {
+	err := runDownloadAndInstall(w, "Downloading Session Manager plugin installer", url, "SessionManagerPluginSetup-*.exe", nil, nil, func(artifactPath string) *exec.Cmd {
 		return exec.Command(artifactPath, "/S")
 	})
 	if err != nil {
