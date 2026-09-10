@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -158,19 +159,12 @@ func main() {
 			printDoctorHelp()
 			os.Exit(0)
 		}
-		fix := false
-		skipConfirm := false
-		var doctorArgs []string
-		for _, a := range subArgs {
-			switch a {
-			case "--fix":
-				fix = true
-			case "--skip-confirm":
-				skipConfirm = true
-			default:
-				doctorArgs = append(doctorArgs, a)
-			}
-		}
+		fs := flag.NewFlagSet("doctor", flag.ExitOnError)
+		fixFlag := fs.Bool("fix", false, "Attempt to automatically fix failing checks")
+		skipConfirmFlag := fs.Bool("skip-confirm", false, "With --fix, run every available fix without prompting")
+		fs.Parse(subArgs)
+		fix := *fixFlag
+		skipConfirm := *skipConfirmFlag
 		if skipConfirm && !fix {
 			fmt.Fprintln(os.Stderr, "Error: --skip-confirm has no effect without --fix")
 			os.Exit(1)
