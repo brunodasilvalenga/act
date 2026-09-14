@@ -38,6 +38,38 @@ func pickInstance(loadFunc func() ([]aws.Instance, error)) string {
 	return selected.InstanceID
 }
 
+// pickECSCluster resolves the target ECS cluster: it returns clusterFlag
+// unchanged if non-empty, otherwise it lists clusters and runs the
+// interactive picker. It exits the process (0) if there are no clusters or
+// the user quits the picker without selecting, and exits (1) on a list or
+// picker error — matching the behavior every call site had before this
+// helper was extracted.
+func pickECSCluster(profile, region, clusterFlag string) string {
+	if clusterFlag != "" {
+		return clusterFlag
+	}
+
+	clusters, err := aws.ListECSClusters(profile, region)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error listing clusters: %v\n", err)
+		os.Exit(1)
+	}
+	if len(clusters) == 0 {
+		fmt.Fprintf(os.Stderr, "No ECS clusters found.\n")
+		os.Exit(0)
+	}
+
+	picked, err := tui.RunPicker("Select ECS Cluster", clusters)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+	if picked == "" {
+		os.Exit(0)
+	}
+	return picked
+}
+
 func parseCommands(args []string) ([]string, []string) {
 	var remaining []string
 	var commands []string

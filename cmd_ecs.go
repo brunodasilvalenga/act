@@ -15,28 +15,7 @@ func runECS(profile, region string, subArgs []string) {
 	service := fs.String("service", "", "Filter tasks by service name")
 	fs.Parse(subArgs)
 
-	clusterName := *cluster
-	if clusterName == "" {
-		clusters, err := aws.ListECSClusters(profile, region)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error listing clusters: %v\n", err)
-			os.Exit(1)
-		}
-		if len(clusters) == 0 {
-			fmt.Fprintf(os.Stderr, "No ECS clusters found.\n")
-			os.Exit(0)
-		}
-
-		picked, err := tui.RunPicker("Select ECS Cluster", clusters)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		if picked == "" {
-			os.Exit(0)
-		}
-		clusterName = picked
-	}
+	clusterName := pickECSCluster(profile, region, *cluster)
 
 	serviceName := *service
 	loadFunc := func() ([]aws.ECSTask, error) {
@@ -68,27 +47,7 @@ func runLogs(profile, region string, subArgs []string) {
 	noFollow := fs.Bool("no-follow", false, "Disable follow mode")
 	fs.Parse(subArgs)
 
-	clusterName := *cluster
-	if clusterName == "" {
-		clusters, err := aws.ListECSClusters(profile, region)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error listing clusters: %v\n", err)
-			os.Exit(1)
-		}
-		if len(clusters) == 0 {
-			fmt.Fprintf(os.Stderr, "No ECS clusters found.\n")
-			os.Exit(0)
-		}
-		picked, err := tui.RunPicker("Select ECS Cluster", clusters)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-			os.Exit(1)
-		}
-		if picked == "" {
-			os.Exit(0)
-		}
-		clusterName = picked
-	}
+	clusterName := pickECSCluster(profile, region, *cluster)
 
 	serviceName := *service
 	if serviceName == "" {
