@@ -21,6 +21,17 @@
 - **Category**: bug
 - **Planned at**: commit `aa50614`, 2026-07-20
 
+## Reconciliation note (2026-09-10)
+
+Re-verified live against current HEAD `c01a0e6`. The `case "doctor":` block
+is still in `main.go` (now around line 155), logic unchanged — `doctorArgs`
+is still collected and never read. One drift: the final call is now
+`doctor.Run(profile, region, env, version, fix, skipConfirm)` (plan 021
+added the `env` parameter) — the "Current state" excerpt below shows the
+old 5-arg call; keep the `env` argument in place when editing, do not drop
+it. Everything else in this plan (steps, done criteria, STOP conditions)
+still applies as written.
+
 ## Why this matters
 
 `act doctor` silently accepts any flag, valid or not. A user who runs `act

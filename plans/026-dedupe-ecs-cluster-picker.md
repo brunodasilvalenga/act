@@ -21,6 +21,26 @@
 - **Category**: tech-debt
 - **Planned at**: commit `aa50614`, 2026-07-21
 
+## Reconciliation note (2026-09-10)
+
+Significant drift since this plan was written: plan 033 split `main.go`
+into per-concern files. Re-verified against current HEAD `c01a0e6`:
+
+- The finding is still live and unchanged in substance — `grep -n "Select
+  ECS Cluster"` still returns exactly 2 matches — but both call sites now
+  live in **`cmd_ecs.go`** (`runECS` at line ~30, `runLogs` at line ~82),
+  not `main.go`. The code at each site is byte-identical to the excerpts
+  quoted below (only the containing file changed).
+- The precedent helper `pickInstance` (this plan's template) now lives in
+  **`helpers.go`**, not `main.go` — add the new `pickECSCluster` helper
+  there too, directly after `pickInstance`, not in `main.go`.
+- `ListECSClusters`'s signature is unchanged.
+- Update "In scope" to: `cmd_ecs.go` (update the two call sites) and
+  `helpers.go` (add the helper) — not `main.go`. Everything else (the
+  helper's shape, the STOP conditions, done criteria) still applies; just
+  redirect every `main.go` reference in the Steps below to the file named
+  here for that piece.
+
 ## Why this matters
 
 `runECS` and `runLogs` in `main.go` each contain an identical ~19-line block

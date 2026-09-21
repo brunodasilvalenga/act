@@ -21,6 +21,40 @@
 - **Category**: security
 - **Planned at**: commit `aa50614`, 2026-07-21
 
+## Reconciliation note (2026-09-10)
+
+Plan 031 merged since this plan was written and deduped all 6 installer
+functions through one shared helper, `runDownloadAndInstall(w, downloadMsg,
+url, tempPattern, extract, buildCmd)` in `internal/doctor/install_awscli.go`
+(used by both `install_awscli.go` and `install_ssmplugin.go`, same
+package). It downloads to a temp file via `downloadToTempFile`, optionally
+extracts, then runs `buildCmd`. Steps 3/4's original insertion points
+("immediately after `defer os.Remove(zipPath)`, before `tmpDir, err :=
+os.MkdirTemp(...)`" inline in `installAWSCLILinux`/`installSSMPluginLinux`)
+**no longer exist as literal code** — that logic now lives inside
+`runDownloadAndInstall`, not in the per-OS functions.
+
+Re-scoped approach for Steps 3/4: add an optional `verify func(artifactPath
+string) error` parameter to `runDownloadAndInstall`, called immediately
+after the download succeeds and before any `extract` call (so it verifies
+the raw downloaded file — the `.zip`/`.deb`/`.rpm` — matching what the
+`.sig` sidecar actually covers, not a post-extraction artifact). Every
+existing call site passes `nil` except `installAWSCLILinux` (passes a
+closure calling `fetchAndVerifyGPGSignature(w, downloadedPath,
+url+".sig", awsCLILinuxSigningKey)`) and `installSSMPluginLinux` (same,
+with `ssmPluginLinuxSigningKey`). This keeps the single shared helper
+intact instead of re-duplicating download logic back into the two Linux
+functions. All 4 unverified variants (darwin/windows for both installers)
+keep passing `nil` — no behavior change for them beyond the `Describe()`
+text update in Step 5, which still applies as written.
+
+Everything else in this plan — the investigation findings, the embedded
+keys, the design decision (shell out to `gpg`, no new go.mod dependency),
+`gpgverify.go`/`gpgverify_test.go` as new files, Steps 1/2/5/6/7, the test
+plan, done criteria, and STOP conditions — still applies as written. If
+re-verifying Step 1's four `.sig` URLs turns up a 404/403, stop per the
+existing STOP condition rather than improvising a replacement.
+
 ## Why this matters
 
 `act doctor --fix` downloads the AWS CLI v2 installer and the Session
