@@ -134,6 +134,16 @@ func main() {
 		resolvedRegion := config.ResolveRegion(region, env)
 		runRDS(resolvedProfile, resolvedRegion, subArgs)
 
+	case "ad":
+		subArgs := args[1:]
+		if hasHelp(subArgs) {
+			printADHelp()
+			os.Exit(0)
+		}
+		resolvedProfile := config.ResolveProfile(profile, env)
+		resolvedRegion := config.ResolveRegion(region, env)
+		runAD(resolvedProfile, resolvedRegion, subArgs)
+
 	case "fav":
 		subArgs := args[1:]
 		if hasHelp(subArgs) {

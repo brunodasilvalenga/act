@@ -18,6 +18,7 @@ Commands:
   ecs          Connect to ECS container via execute-command
   ecs logs     Tail ECS service logs
   rds          Port forward to RDS instance via SSM
+  ad           Manage AWS Managed Microsoft AD users and groups
   ssm run      Run a command or script on an instance via SSM
   fav          Connect to a favorite instance
   env          Manage named environments
@@ -129,6 +130,43 @@ Examples:
   act rds --bastion i-0123456789abcdef0
   act rds --local-port 5433
   act rds --no-bastion
+`)
+}
+
+func printADHelp() {
+	fmt.Fprintf(os.Stderr, `act ad - Inspect AWS Managed Microsoft AD users and groups
+
+Usage: act [global flags] ad <user|group> <subcommand> [name] [flags]
+
+Read-only access through the AWS Directory Service Data API (aws ds-data).
+Only AWS Managed Microsoft AD directories are supported.
+
+Subcommands:
+  user list                    List all users
+  user show [name]             Show user details (picker if name omitted)
+  user groups [name]           List groups the user belongs to
+  group list                   List all groups
+  group show [name]            Show group details (picker if name omitted)
+  group members [name]         List members of a group
+
+Flags:
+  --directory    Directory ID (d-xxxxxxxxxx); skips directory discovery
+
+Global Flags:
+  --profile      AWS profile to use
+  --region       AWS region to use
+  --env          Environment name
+
+Prerequisite: Directory Data access must be enabled on the directory:
+  aws ds enable-directory-data-access --directory-id d-xxxxxxxxxx
+
+Examples:
+  act ad user list
+  act ad user show jdoe
+  act ad user groups jdoe
+  act ad group list
+  act ad group show "Domain Admins"
+  act ad group members "Domain Admins" --directory d-1234567890
 `)
 }
 

@@ -26,6 +26,24 @@ func parseTags(args []string) ([]string, []string) {
 	return remaining, tags
 }
 
+// parseDirectory extracts a --directory flag from args wherever it appears,
+// returning the remaining args and the directory ID ("" if not given).
+func parseDirectory(args []string) ([]string, string) {
+	var remaining []string
+	var directory string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--directory" || args[i] == "-directory" {
+			if i+1 < len(args) {
+				i++
+				directory = args[i]
+			}
+		} else {
+			remaining = append(remaining, args[i])
+		}
+	}
+	return remaining, directory
+}
+
 func pickInstance(loadFunc func() ([]aws.Instance, error)) string {
 	selected, err := tui.Run(loadFunc)
 	if err != nil {
