@@ -132,6 +132,7 @@ func TestSubcommandNeedsAWSCLI(t *testing.T) {
 		{"fav add does not need aws cli", "fav", []string{"add", "i-0123456789abcdef0"}, false},
 		{"fav rm does not need aws cli", "fav", []string{"rm", "i-0123456789abcdef0"}, false},
 		{"fav with unknown subcommand needs aws cli", "fav", []string{"bogus"}, true},
+		{"ad needs aws cli", "ad", nil, true},
 		{"ec2 needs aws cli", "ec2", nil, true},
 		{"forward needs aws cli", "forward", nil, true},
 		{"ecs needs aws cli", "ecs", nil, true},
@@ -194,6 +195,67 @@ func TestParseTags(t *testing.T) {
 			}
 			if !reflect.DeepEqual(tags, tt.wantTags) {
 				t.Errorf("tags = %v, want %v", tags, tt.wantTags)
+			}
+		})
+	}
+}
+
+func TestParseDirectory(t *testing.T) {
+	tests := []struct {
+		name          string
+		args          []string
+		wantRemaining []string
+		wantDirectory string
+	}{
+		{
+			name:          "no flag",
+			args:          []string{"user", "list"},
+			wantRemaining: []string{"user", "list"},
+		},
+		{
+			name:          "flag at start",
+			args:          []string{"--directory", "d-1234567890", "user", "list"},
+			wantRemaining: []string{"user", "list"},
+			wantDirectory: "d-1234567890",
+		},
+		{
+			name:          "flag in middle",
+			args:          []string{"user", "--directory", "d-1234567890", "list"},
+			wantRemaining: []string{"user", "list"},
+			wantDirectory: "d-1234567890",
+		},
+		{
+			name:          "flag at end",
+			args:          []string{"user", "list", "--directory", "d-1234567890"},
+			wantRemaining: []string{"user", "list"},
+			wantDirectory: "d-1234567890",
+		},
+		{
+			name:          "single-dash flag",
+			args:          []string{"-directory", "d-1234567890"},
+			wantRemaining: nil,
+			wantDirectory: "d-1234567890",
+		},
+		{
+			name:          "last flag wins",
+			args:          []string{"--directory", "d-1111111111", "--directory", "d-2222222222"},
+			wantRemaining: nil,
+			wantDirectory: "d-2222222222",
+		},
+		{
+			name:          "flag with no following value is dropped silently",
+			args:          []string{"user", "--directory"},
+			wantRemaining: []string{"user"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			remaining, directory := parseDirectory(tt.args)
+			if !reflect.DeepEqual(remaining, tt.wantRemaining) {
+				t.Errorf("remaining = %v, want %v", remaining, tt.wantRemaining)
+			}
+			if directory != tt.wantDirectory {
+				t.Errorf("directory = %q, want %q", directory, tt.wantDirectory)
 			}
 		})
 	}
@@ -284,11 +346,12 @@ func TestHelpFunctionsContainDocumentedFlags(t *testing.T) {
 		fn           func()
 		wantContains []string
 	}{
-		{"printUsage", printUsage, []string{"ec2", "forward", "ecs", "rds", "fav", "init", "doctor", "upgrade", "--profile", "--region", "--env", "--version"}},
+		{"printUsage", printUsage, []string{"ec2", "forward", "ecs", "rds", "ad", "fav", "init", "doctor", "upgrade", "--profile", "--region", "--env", "--version"}},
 		{"printEC2Help", printEC2Help, []string{"ssh", "rdp", "cp", "--tag"}},
 		{"printForwardHelp", printForwardHelp, []string{"--local-port", "--remote-port", "--target", "--remote-host", "--tag"}},
 		{"printECSHelp", printECSHelp, []string{"logs", "--cluster", "--service"}},
 		{"printRDSHelp", printRDSHelp, []string{"--local-port", "--bastion", "--no-bastion", "--tag"}},
+		{"printADHelp", printADHelp, []string{"user", "group", "list", "show", "groups", "members", "--directory"}},
 		{"printECSLogsHelp", printECSLogsHelp, []string{"--cluster", "--service", "--log-group", "--since", "--no-follow"}},
 		{"printEC2SSHHelp", printEC2SSHHelp, []string{"--target", "--user", "--tag", "--push-key", "--push-key-path"}},
 		{"printFavHelp", printFavHelp, []string{"add", "rm"}},

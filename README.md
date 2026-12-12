@@ -15,6 +15,7 @@ No extra dependencies — just the AWS CLI and the Session Manager plugin.
 - **Port Forwarding** — Forward local ports to remote instances via SSM
 - **Remote Host Forwarding** — Forward ports to remote hosts (e.g., RDS) through a bastion
 - **RDS Forwarding** — Interactive RDS picker with bastion-based port forwarding
+- **Managed AD** — List and inspect AWS Managed Microsoft AD users, groups, and memberships with `act ad`
 - **ECS Logs** — Auto-detect and tail CloudWatch logs from ECS services
 - **RDP over SSM** — RDP to Windows instances via SSM port forwarding with auto-client launch
 - **SSH over SSM** — SSH to instances without open inbound ports
@@ -33,7 +34,8 @@ No extra dependencies — just the AWS CLI and the Session Manager plugin.
 
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) installed and configured
 - [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) installed
-- IAM permissions for `ec2:DescribeInstances`, `ec2:GetPasswordData`, `ssm:StartSession`, `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ecs:ListClusters`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ecs:ExecuteCommand`, `ecs:ListServices`, `ecs:DescribeServices`, `ecs:DescribeTaskDefinition`, `rds:DescribeDBInstances`, `logs:GetLogEvents`, `logs:FilterLogEvents`, `sts:GetCallerIdentity`
+- IAM permissions for `ec2:DescribeInstances`, `ec2:GetPasswordData`, `ssm:StartSession`, `ssm:SendCommand`, `ssm:GetCommandInvocation`, `ecs:ListClusters`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ecs:ExecuteCommand`, `ecs:ListServices`, `ecs:DescribeServices`, `ecs:DescribeTaskDefinition`, `rds:DescribeDBInstances`, `logs:GetLogEvents`, `logs:FilterLogEvents`, `sts:GetCallerIdentity`, `ds:DescribeDirectories`, `ds:DescribeDirectoryDataAccess`, `ds:AccessDSData`, `ds-data:ListUsers`, `ds-data:DescribeUser`, `ds-data:ListGroups`, `ds-data:DescribeGroup`, `ds-data:ListGroupMembers`, `ds-data:ListGroupsForMember`
+- For `act ad`: an AWS Managed Microsoft AD directory with Directory Data access enabled (`aws ds enable-directory-data-access --directory-id d-xxxxxxxxxx`), and an AWS CLI v2 recent enough to include the `ds-data` commands
 - EC2 instances must have the SSM Agent running and proper IAM role attached
 - For `ec2 ssh`: OpenSSH client (`ssh`), and either an SSH key already configured on the target instance, or `--push-key` to add your local public key to the target's `authorized_keys` via SSM Run Command (only needs the SSM Agent — no extra on-instance agent; the key persists until removed, and `--push-key` prints the exact command to remove it; not supported for Windows targets — use `ec2 rdp` instead); for `ec2 cp`: OpenSSH client (`scp`) and an SSH key configured on the target instance. `act doctor` checks for `ssh`/`scp` on PATH and warns (does not fail) if either is missing.
 - For `ec2 rdp`: An RDP client (macOS: Microsoft Remote Desktop or built-in; Windows: mstsc). `act doctor` does not currently check for an RDP client.
@@ -86,6 +88,7 @@ act [global flags] <command> [command flags]
 | `ecs` | Connect to ECS container via execute-command |
 | `ecs logs` | Tail ECS service logs |
 | `rds` | Port forward to RDS instance via SSM |
+| `ad` | Manage AWS Managed Microsoft AD users and groups |
 | `ssm run` | Run a command or script on an instance via SSM |
 | `fav` | Connect to a favorite instance |
 | `env` | Manage named environments |
@@ -138,6 +141,14 @@ act rds --local-port 5433
 
 # RDS direct connection (VPC endpoint, no bastion)
 act rds --no-bastion
+
+# AWS Managed Microsoft AD (read-only)
+act ad user list
+act ad user show jdoe
+act ad user groups jdoe
+act ad group list
+act ad group show "Domain Admins"
+act ad group members "Domain Admins" --directory d-1234567890
 
 # RDP to a Windows instance via SSM (auto-opens RDP client on macOS/Windows)
 act ec2 rdp
