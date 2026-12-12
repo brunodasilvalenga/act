@@ -15,7 +15,7 @@ No extra dependencies — just the AWS CLI and the Session Manager plugin.
 - **Port Forwarding** — Forward local ports to remote instances via SSM
 - **Remote Host Forwarding** — Forward ports to remote hosts (e.g., RDS) through a bastion
 - **RDS Forwarding** — Interactive RDS picker with bastion-based port forwarding
-- **Managed AD** — List and inspect AWS Managed Microsoft AD users, groups, and memberships with `act ad`
+- **Managed AD** — List and inspect AWS Managed Microsoft AD users, groups, and memberships with `act ad`, or interactively with `act ad select`
 - **ECS Logs** — Auto-detect and tail CloudWatch logs from ECS services
 - **RDP over SSM** — RDP to Windows instances via SSM port forwarding with auto-client launch
 - **SSH over SSM** — SSH to instances without open inbound ports
@@ -143,6 +143,7 @@ act rds --local-port 5433
 act rds --no-bastion
 
 # AWS Managed Microsoft AD (read-only)
+act ad select                  # pick a directory once, then run actions from a menu
 act ad user list
 act ad user show jdoe
 act ad user groups jdoe

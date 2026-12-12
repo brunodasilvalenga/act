@@ -351,7 +351,7 @@ func TestHelpFunctionsContainDocumentedFlags(t *testing.T) {
 		{"printForwardHelp", printForwardHelp, []string{"--local-port", "--remote-port", "--target", "--remote-host", "--tag"}},
 		{"printECSHelp", printECSHelp, []string{"logs", "--cluster", "--service"}},
 		{"printRDSHelp", printRDSHelp, []string{"--local-port", "--bastion", "--no-bastion", "--tag"}},
-		{"printADHelp", printADHelp, []string{"user", "group", "list", "show", "groups", "members", "--directory"}},
+		{"printADHelp", printADHelp, []string{"select", "user", "group", "list", "show", "groups", "members", "--directory"}},
 		{"printECSLogsHelp", printECSLogsHelp, []string{"--cluster", "--service", "--log-group", "--since", "--no-follow"}},
 		{"printEC2SSHHelp", printEC2SSHHelp, []string{"--target", "--user", "--tag", "--push-key", "--push-key-path"}},
 		{"printFavHelp", printFavHelp, []string{"add", "rm"}},
