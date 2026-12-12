@@ -2,7 +2,9 @@ package aws
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 )
@@ -295,4 +297,130 @@ func ListADGroupMembers(directoryID, groupName, profile, region string) ([]ADGro
 		return nil, err
 	}
 	return parseADGroupMembers(out)
+}
+
+// CreateADUser creates a user. The user is disabled until a password is set
+// (see ResetADUserPassword). Empty optional attributes are omitted.
+func CreateADUser(directoryID, samAccountName, givenName, surname, email, profile, region string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(samAccountName); err != nil {
+		return err
+	}
+	_, err := dsOutput(createADUserArgs(directoryID, samAccountName, givenName, surname, email, profile, region))
+	return err
+}
+
+func DisableADUser(directoryID, samAccountName, profile, region string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(samAccountName); err != nil {
+		return err
+	}
+	_, err := dsOutput(disableADUserArgs(directoryID, samAccountName, profile, region))
+	return err
+}
+
+func DeleteADUser(directoryID, samAccountName, profile, region string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(samAccountName); err != nil {
+		return err
+	}
+	_, err := dsOutput(deleteADUserArgs(directoryID, samAccountName, profile, region))
+	return err
+}
+
+// CreateADGroup creates a group. scope and groupType may be empty to use the
+// API defaults.
+func CreateADGroup(directoryID, groupName, scope, groupType, profile, region string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(groupName); err != nil {
+		return err
+	}
+	if err := ValidateGroupScope(scope); err != nil {
+		return err
+	}
+	if err := ValidateGroupType(groupType); err != nil {
+		return err
+	}
+	_, err := dsOutput(createADGroupArgs(directoryID, groupName, scope, groupType, profile, region))
+	return err
+}
+
+func DeleteADGroup(directoryID, groupName, profile, region string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(groupName); err != nil {
+		return err
+	}
+	_, err := dsOutput(deleteADGroupArgs(directoryID, groupName, profile, region))
+	return err
+}
+
+func AddADGroupMember(directoryID, groupName, memberName, profile, region string) error {
+	if err := validateGroupMemberInputs(directoryID, groupName, memberName); err != nil {
+		return err
+	}
+	_, err := dsOutput(addADGroupMemberArgs(directoryID, groupName, memberName, profile, region))
+	return err
+}
+
+func RemoveADGroupMember(directoryID, groupName, memberName, profile, region string) error {
+	if err := validateGroupMemberInputs(directoryID, groupName, memberName); err != nil {
+		return err
+	}
+	_, err := dsOutput(removeADGroupMemberArgs(directoryID, groupName, memberName, profile, region))
+	return err
+}
+
+func validateGroupMemberInputs(directoryID, groupName, memberName string) error {
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(groupName); err != nil {
+		return err
+	}
+	return ValidateADName(memberName)
+}
+
+// ResetADUserPassword sets a new password for a user; AWS also enables a
+// disabled account as a side effect. The password reaches the aws CLI
+// through a temp request file (mode 0600, never argv) that is removed before
+// returning, and it never appears in a returned error.
+func ResetADUserPassword(directoryID, userName, newPassword, profile, region string) error {
+	if newPassword == "" {
+		return errors.New("password must not be empty")
+	}
+	if err := ValidateDirectoryID(directoryID); err != nil {
+		return err
+	}
+	if err := ValidateADName(userName); err != nil {
+		return err
+	}
+	body, err := resetUserPasswordInput(directoryID, userName, newPassword)
+	if err != nil {
+		return errors.New("failed to build password reset request")
+	}
+	f, err := os.CreateTemp("", "act-ds-*.json")
+	if err != nil {
+		return fmt.Errorf("creating temporary request file: %w", err)
+	}
+	defer os.Remove(f.Name())
+	_, werr := f.Write(body)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		return errors.New("failed to write temporary request file")
+	}
+	if _, err := dsOutput(resetUserPasswordArgs(f.Name(), profile, region)); err != nil {
+		// Defensive: never let the CLI's message echo the password.
+		return errors.New(strings.ReplaceAll(err.Error(), newPassword, "[redacted]"))
+	}
+	return nil
 }

@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/term"
 )
 
 func TestADActionsTable(t *testing.T) {
@@ -35,6 +38,8 @@ func TestFindADAction(t *testing.T) {
 	}{
 		{"user", "list", true},
 		{"group", "members", true},
+		{"user", "create", true},
+		{"group", "remove-member", true},
 		{"user", "members", false},
 		{"group", "groups", false},
 		{"bogus", "list", false},
@@ -110,4 +115,50 @@ func TestFirstArg(t *testing.T) {
 
 func TestExitOnADErrorNil(t *testing.T) {
 	exitOnADError(nil)
+}
+
+// These actions fail on bad arguments before any AWS call, so they are safe
+// to run with an empty context.
+func TestADWriteActionsUsageErrors(t *testing.T) {
+	c := adContext{}
+	tests := []struct {
+		name string
+		run  func(adContext, []string) error
+		args []string
+	}{
+		{"user create no name", adUserCreate, nil},
+		{"user create two names", adUserCreate, []string{"a", "b"}},
+		{"user create conflicting flags", adUserCreate, []string{"a", "--no-password", "--password-stdin"}},
+		{"user create unknown flag", adUserCreate, []string{"a", "--bogus"}},
+		{"group create no name", adGroupCreate, nil},
+		{"group add-member one name", adGroupAddMember, []string{"onlyone"}},
+		{"group remove-member three names", adGroupRemoveMember, []string{"a", "b", "c"}},
+		{"user delete two names", adUserDelete, []string{"a", "b"}},
+		{"user disable two names", adUserDisable, []string{"a", "b"}},
+		{"group delete two names", adGroupDelete, []string{"a", "b"}},
+		{"reset-password two names", adUserResetPassword, []string{"a", "b"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.run(c, tt.args); err == nil {
+				t.Error("expected an error")
+			}
+		})
+	}
+}
+
+// Without a terminal on stdin and without --yes, destructive actions refuse
+// before any AWS call (the name is given, so no picker runs).
+func TestADDestructiveRefusesWithoutTerminal(t *testing.T) {
+	if term.IsTerminal(os.Stdin.Fd()) {
+		t.Skip("stdin is a terminal")
+	}
+	for name, run := range map[string]func(adContext, []string) error{
+		"user disable": adUserDisable, "user delete": adUserDelete, "group delete": adGroupDelete,
+	} {
+		err := run(adContext{}, []string{"jdoe"})
+		if err == nil || !strings.Contains(err.Error(), "--yes") {
+			t.Errorf("%s: err = %v, want a refusal mentioning --yes", name, err)
+		}
+	}
 }

@@ -134,29 +134,55 @@ Examples:
 }
 
 func printADHelp() {
-	fmt.Fprintf(os.Stderr, `act ad - Inspect AWS Managed Microsoft AD users and groups
+	fmt.Fprintf(os.Stderr, `act ad - Manage AWS Managed Microsoft AD users and groups
 
 Usage: act [global flags] ad <select | user|group <subcommand> [name]> [flags]
 
-Read-only access through the AWS Directory Service Data API (aws ds-data).
-Only AWS Managed Microsoft AD directories are supported.
+Inspect and manage users, groups and membership through the AWS Directory
+Service Data API (aws ds-data). Only AWS Managed Microsoft AD directories
+are supported.
 
 Subcommands:
-  select                       Interactive session: pick a directory, then run actions from a menu
-  user list                    List all users
-  user show [name]             Show user details (picker if name omitted)
-  user groups [name]           List groups the user belongs to
-  group list                   List all groups
-  group show [name]            Show group details (picker if name omitted)
-  group members [name]         List members of a group
+  select                              Interactive session: pick a directory, then run actions from a menu
+  user list                           List all users
+  user show [name]                    Show user details (picker if name omitted)
+  user groups [name]                  List groups the user belongs to
+  user create <name>                  Create a user, then prompt for its password
+  user reset-password [name]          Set a new password (also re-enables a disabled account)
+  user disable [name]                 Disable a user
+  user delete [name]                  Delete a user
+  group list                          List all groups
+  group show [name]                   Show group details (picker if name omitted)
+  group members [name]                List members of a group
+  group create <name>                 Create a group
+  group delete [name]                 Delete a group
+  group add-member <group> <member>   Add a user or group to a group
+  group remove-member <group> <member>  Remove a member from a group
 
 Flags:
-  --directory    Directory ID (d-xxxxxxxxxx); skips directory discovery
+  --directory       Directory ID (d-xxxxxxxxxx); skips directory discovery
+  --given-name      user create: given name
+  --surname         user create: surname
+  --email           user create: email address
+  --no-password     user create: do not set a password (the user stays disabled)
+  --password-stdin  user create / reset-password: read the password from one line of stdin
+  --scope           group create: DomainLocal, Global, Universal or BuiltinLocal
+  --type            group create: Security or Distribution
+  --yes             user disable/delete, group delete: skip the typed-name confirmation
 
 Global Flags:
   --profile      AWS profile to use
   --region       AWS region to use
   --env          Environment name
+
+Notes:
+  - Passwords are prompted for (twice, no echo) and never accepted as a
+    command-line value; use --password-stdin in scripts.
+  - New users are disabled until a password is set. reset-password enables
+    a disabled account. There is no enable or unlock command: the API has none.
+  - Objects can only be managed inside the directory's own OU.
+  - disable and delete ask you to type the object name unless --yes is given;
+    without a terminal, --yes is required.
 
 Prerequisite: Directory Data access must be enabled on the directory:
   aws ds enable-directory-data-access --directory-id d-xxxxxxxxxx
@@ -166,9 +192,18 @@ Examples:
   act ad user list
   act ad user show jdoe
   act ad user groups jdoe
+  act ad user create jdoe --given-name Jane --surname Doe --email jdoe@example.com
+  act ad user reset-password jdoe
+  echo "$NEW_PASSWORD" | act ad user reset-password jdoe --password-stdin
+  act ad user disable jdoe
+  act ad user delete jdoe --yes
   act ad group list
   act ad group show "Domain Admins"
   act ad group members "Domain Admins" --directory d-1234567890
+  act ad group create Developers --scope Global --type Security
+  act ad group add-member Developers jdoe
+  act ad group remove-member Developers jdoe
+  act ad group delete Developers
 `)
 }
 
