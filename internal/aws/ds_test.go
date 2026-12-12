@@ -1,7 +1,9 @@
 package aws
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -238,5 +240,130 @@ func TestADUserDisplayNameShowsState(t *testing.T) {
 	}
 	if got := (ADUser{SAMAccountName: "a"}).DisplayName(); !reflect.DeepEqual(got[len(got)-8:], "disabled") {
 		t.Errorf("disabled user display = %q", got)
+	}
+}
+
+func TestADWriteArgBuilders(t *testing.T) {
+	const dir = "d-1234567890"
+	tests := []struct {
+		name string
+		got  []string
+		want []string
+	}{
+		{"create user minimal", createADUserArgs(dir, "jdoe", "", "", "", "", ""),
+			[]string{"ds-data", "create-user", "--directory-id", dir, "--sam-account-name", "jdoe", "--output", "json"}},
+		{"create user full", createADUserArgs(dir, "jdoe", "Jane", "-Doe", "j@example.com", "p", "us-east-1"),
+			[]string{"ds-data", "create-user", "--directory-id", dir, "--sam-account-name", "jdoe",
+				"--given-name=Jane", "--surname=-Doe", "--email-address=j@example.com", "--output", "json",
+				"--profile", "p", "--region", "us-east-1"}},
+		{"disable user", disableADUserArgs(dir, "jdoe", "", ""),
+			[]string{"ds-data", "disable-user", "--directory-id", dir, "--sam-account-name", "jdoe", "--output", "json"}},
+		{"delete user", deleteADUserArgs(dir, "jdoe", "p", ""),
+			[]string{"ds-data", "delete-user", "--directory-id", dir, "--sam-account-name", "jdoe", "--output", "json", "--profile", "p"}},
+		{"create group minimal", createADGroupArgs(dir, "Devs", "", "", "", ""),
+			[]string{"ds-data", "create-group", "--directory-id", dir, "--sam-account-name", "Devs", "--output", "json"}},
+		{"create group full", createADGroupArgs(dir, "Devs", "Global", "Security", "", "eu-west-1"),
+			[]string{"ds-data", "create-group", "--directory-id", dir, "--sam-account-name", "Devs",
+				"--group-scope=Global", "--group-type=Security", "--output", "json", "--region", "eu-west-1"}},
+		{"delete group", deleteADGroupArgs(dir, "Devs", "", ""),
+			[]string{"ds-data", "delete-group", "--directory-id", dir, "--sam-account-name", "Devs", "--output", "json"}},
+		{"add member", addADGroupMemberArgs(dir, "Devs", "jdoe", "", ""),
+			[]string{"ds-data", "add-group-member", "--directory-id", dir, "--group-name", "Devs", "--member-name", "jdoe", "--output", "json"}},
+		{"remove member", removeADGroupMemberArgs(dir, "Devs", "jdoe", "p", "r"),
+			[]string{"ds-data", "remove-group-member", "--directory-id", dir, "--group-name", "Devs", "--member-name", "jdoe",
+				"--output", "json", "--profile", "p", "--region", "r"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if !reflect.DeepEqual(tt.got, tt.want) {
+				t.Errorf("got %v, want %v", tt.got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResetUserPasswordArgs_PasswordNotInArgv(t *testing.T) {
+	args := resetUserPasswordArgs("/var/act-ds-1.json", "p", "us-east-1")
+	want := []string{"ds", "reset-user-password", "--cli-input-json", "file:///var/act-ds-1.json",
+		"--output", "json", "--profile", "p", "--region", "us-east-1"}
+	if !reflect.DeepEqual(args, want) {
+		t.Errorf("got %v, want %v", args, want)
+	}
+	for _, a := range args {
+		if strings.HasPrefix(a, "--new-password") {
+			t.Errorf("argv must not contain --new-password: %v", args)
+		}
+	}
+}
+
+func TestResetUserPasswordInput(t *testing.T) {
+	for _, pw := range []string{"simple", `p"w\d$x y`, "pässwörd-日本", "  spaced  "} {
+		body, err := resetUserPasswordInput("d-1234567890", "jdoe", pw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]string
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatalf("invalid JSON %s: %v", body, err)
+		}
+		want := map[string]string{"DirectoryId": "d-1234567890", "UserName": "jdoe", "NewPassword": pw}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("round trip = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestValidateGroupScope(t *testing.T) {
+	for _, v := range []string{"", "DomainLocal", "Global", "Universal", "BuiltinLocal"} {
+		if err := ValidateGroupScope(v); err != nil {
+			t.Errorf("ValidateGroupScope(%q) = %v, want nil", v, err)
+		}
+	}
+	for _, v := range []string{"global", "Local", "--x", "Security"} {
+		if err := ValidateGroupScope(v); err == nil {
+			t.Errorf("ValidateGroupScope(%q) = nil, want error", v)
+		}
+	}
+}
+
+func TestValidateGroupType(t *testing.T) {
+	for _, v := range []string{"", "Security", "Distribution"} {
+		if err := ValidateGroupType(v); err != nil {
+			t.Errorf("ValidateGroupType(%q) = %v, want nil", v, err)
+		}
+	}
+	for _, v := range []string{"security", "Global", "--x"} {
+		if err := ValidateGroupType(v); err == nil {
+			t.Errorf("ValidateGroupType(%q) = nil, want error", v)
+		}
+	}
+}
+
+func TestResetADUserPassword_RejectsEmptyPassword(t *testing.T) {
+	if err := ResetADUserPassword("d-1234567890", "jdoe", "", "", ""); err == nil {
+		t.Error("expected error for empty password")
+	}
+}
+
+func TestADWriteRunnersRejectInvalidInput(t *testing.T) {
+	// Each call fails validation before any aws exec.
+	const bad = "nope"
+	errs := []error{
+		CreateADUser(bad, "jdoe", "", "", "", "", ""),
+		CreateADUser("d-1234567890", "-x", "", "", "", "", ""),
+		DisableADUser(bad, "jdoe", "", ""),
+		DeleteADUser("d-1234567890", "", "", ""),
+		CreateADGroup("d-1234567890", "Devs", "bogus", "", "", ""),
+		CreateADGroup("d-1234567890", "Devs", "", "bogus", "", ""),
+		DeleteADGroup(bad, "Devs", "", ""),
+		AddADGroupMember("d-1234567890", "Devs", "--x", "", ""),
+		RemoveADGroupMember("d-1234567890", "", "jdoe", "", ""),
+		ResetADUserPassword(bad, "jdoe", "dummy-pass", "", ""),
+		ResetADUserPassword("d-1234567890", "-x", "dummy-pass", "", ""),
+	}
+	for i, err := range errs {
+		if err == nil {
+			t.Errorf("case %d: expected validation error", i)
+		}
 	}
 }

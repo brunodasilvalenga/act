@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"io"
 	"os"
 	"os/exec"
@@ -351,7 +352,9 @@ func TestHelpFunctionsContainDocumentedFlags(t *testing.T) {
 		{"printForwardHelp", printForwardHelp, []string{"--local-port", "--remote-port", "--target", "--remote-host", "--tag"}},
 		{"printECSHelp", printECSHelp, []string{"logs", "--cluster", "--service"}},
 		{"printRDSHelp", printRDSHelp, []string{"--local-port", "--bastion", "--no-bastion", "--tag"}},
-		{"printADHelp", printADHelp, []string{"select", "user", "group", "list", "show", "groups", "members", "--directory"}},
+		{"printADHelp", printADHelp, []string{"select", "user", "group", "list", "show", "groups", "members", "--directory",
+			"create", "reset-password", "disable", "delete", "add-member", "remove-member",
+			"--given-name", "--surname", "--email", "--no-password", "--password-stdin", "--scope", "--type", "--yes"}},
 		{"printECSLogsHelp", printECSLogsHelp, []string{"--cluster", "--service", "--log-group", "--since", "--no-follow"}},
 		{"printEC2SSHHelp", printEC2SSHHelp, []string{"--target", "--user", "--tag", "--push-key", "--push-key-path"}},
 		{"printFavHelp", printFavHelp, []string{"add", "rm"}},
@@ -368,6 +371,115 @@ func TestHelpFunctionsContainDocumentedFlags(t *testing.T) {
 				if !strings.Contains(output, want) {
 					t.Errorf("%s output missing expected substring %q\nfull output:\n%s", tt.name, want, output)
 				}
+			}
+		})
+	}
+}
+
+func TestSplitADArgs(t *testing.T) {
+	bools := map[string]bool{"yes": true}
+	tests := []struct {
+		name      string
+		args      []string
+		wantFlags []string
+		wantPos   []string
+	}{
+		{"flags before names", []string{"--surname", "Doe", "jdoe"}, []string{"--surname", "Doe"}, []string{"jdoe"}},
+		{"flags after names", []string{"jdoe", "--surname", "Doe"}, []string{"--surname", "Doe"}, []string{"jdoe"}},
+		{"interleaved", []string{"g", "--scope", "Global", "m", "--yes"}, []string{"--scope", "Global", "--yes"}, []string{"g", "m"}},
+		{"bool flag takes no value", []string{"--yes", "jdoe"}, []string{"--yes"}, []string{"jdoe"}},
+		{"equals form", []string{"--surname=Doe", "jdoe"}, []string{"--surname=Doe"}, []string{"jdoe"}},
+		{"terminator", []string{"--yes", "--", "--weird", "-x"}, []string{"--yes"}, []string{"--weird", "-x"}},
+		{"lone dash is positional", []string{"-"}, nil, []string{"-"}},
+		{"trailing value flag", []string{"jdoe", "--surname"}, []string{"--surname"}, []string{"jdoe"}},
+		{"empty", nil, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flags, pos := splitADArgs(tt.args, bools)
+			if !reflect.DeepEqual(flags, tt.wantFlags) || !reflect.DeepEqual(pos, tt.wantPos) {
+				t.Errorf("splitADArgs(%q) = %q, %q; want %q, %q", tt.args, flags, pos, tt.wantFlags, tt.wantPos)
+			}
+		})
+	}
+}
+
+func TestParseADArgs(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	yes := fs.Bool("yes", false, "")
+	surname := fs.String("surname", "", "")
+	pos, err := parseADArgs(fs, []string{"jdoe", "--yes", "--surname", "Doe"}, map[string]bool{"yes": true})
+	if err != nil || !*yes || *surname != "Doe" || !reflect.DeepEqual(pos, []string{"jdoe"}) {
+		t.Errorf("got pos=%q yes=%v surname=%q err=%v", pos, *yes, *surname, err)
+	}
+	if _, err := parseADArgs(flag.NewFlagSet("t", flag.ContinueOnError), []string{"--bogus"}, nil); err == nil {
+		t.Error("expected error for unknown flag")
+	}
+}
+
+func TestConfirmByName(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  bool
+	}{
+		{"exact", "jdoe\n", true},
+		{"exact crlf", "jdoe\r\n", true},
+		{"exact no newline", "jdoe", true},
+		{"mismatch", "jdoe2\n", false},
+		{"case differs", "JDOE\n", false},
+		{"empty line", "\n", false},
+		{"eof", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			if got := confirmByName(strings.NewReader(tt.input), &out, "delete user", "jdoe"); got != tt.want {
+				t.Errorf("confirmByName(%q) = %v, want %v", tt.input, got, tt.want)
+			}
+			if !strings.Contains(out.String(), "jdoe") {
+				t.Errorf("prompt = %q, want it to name the object", out.String())
+			}
+		})
+	}
+}
+
+func TestPromptLine(t *testing.T) {
+	var out bytes.Buffer
+	got, err := promptLine(strings.NewReader("  Jane \n"), &out, "Given name")
+	if err != nil || got != "Jane" {
+		t.Errorf("promptLine = %q, %v; want Jane, nil", got, err)
+	}
+	if out.String() != "Given name: " {
+		t.Errorf("prompt = %q", out.String())
+	}
+	if _, err := promptLine(strings.NewReader(""), &out, "x"); err == nil {
+		t.Error("expected error on EOF")
+	}
+	if got, err := promptLine(strings.NewReader("last"), &out, "x"); err != nil || got != "last" {
+		t.Errorf("promptLine without newline = %q, %v", got, err)
+	}
+}
+
+func TestReadPasswordLine(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{"line", "dummy-pass\n", "dummy-pass", false},
+		{"crlf", "dummy-pass\r\n", "dummy-pass", false},
+		{"keeps spaces", " a b \n", " a b ", false},
+		{"no newline", "dummy-pass", "dummy-pass", false},
+		{"empty line", "\n", "", true},
+		{"eof", "", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := readPasswordLine(strings.NewReader(tt.input))
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("readPasswordLine(%q) = %q, %v", tt.input, got, err)
 			}
 		})
 	}
