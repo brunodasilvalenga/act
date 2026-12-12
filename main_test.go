@@ -6,7 +6,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -318,7 +320,10 @@ func TestDoctorRejectsUnknownFlags(t *testing.T) {
 func buildTestBinary(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	bin := dir + "/act_test_bin"
+	bin := filepath.Join(dir, "act_test_bin")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	cmd := exec.Command("go", "build", "-o", bin, ".")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("failed to build test binary: %v\n%s", err, out)
