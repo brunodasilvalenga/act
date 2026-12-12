@@ -34,8 +34,16 @@ changelog:
       - "^test:"
       - "^ci:"
 
+# Tags with a pre-release suffix (e.g. v0.0.14-rc.1) are published as GitHub
+# pre-releases: never "Latest" (so install scripts and `act upgrade` ignore
+# them) and never pushed to the Homebrew tap.
+release:
+  prerelease: auto
+  make_latest: "{{ if .Prerelease }}false{{ else }}true{{ end }}"
+
 brews:
-  - repository:
+  - skip_upload: auto
+    repository:
       owner: brunodasilvalenga
       name: homebrew-tap
     homepage: https://github.com/brunodasilvalenga/act
