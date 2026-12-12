@@ -136,12 +136,13 @@ Examples:
 func printADHelp() {
 	fmt.Fprintf(os.Stderr, `act ad - Inspect AWS Managed Microsoft AD users and groups
 
-Usage: act [global flags] ad <user|group> <subcommand> [name] [flags]
+Usage: act [global flags] ad <select | user|group <subcommand> [name]> [flags]
 
 Read-only access through the AWS Directory Service Data API (aws ds-data).
 Only AWS Managed Microsoft AD directories are supported.
 
 Subcommands:
+  select                       Interactive session: pick a directory, then run actions from a menu
   user list                    List all users
   user show [name]             Show user details (picker if name omitted)
   user groups [name]           List groups the user belongs to
@@ -161,6 +162,7 @@ Prerequisite: Directory Data access must be enabled on the directory:
   aws ds enable-directory-data-access --directory-id d-xxxxxxxxxx
 
 Examples:
+  act ad select
   act ad user list
   act ad user show jdoe
   act ad user groups jdoe
